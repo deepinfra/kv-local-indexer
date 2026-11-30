@@ -15,12 +15,13 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 "${HERE}/build_wheel.sh"
 WHEEL="$(ls -1t "${HERE}/dist"/*.whl | head -1)"
+NOTICES=("${HERE}/LICENSE" "${HERE}/NOTICE" "${HERE}/THIRD-PARTY-LICENSES.md")
 
 echo "Publishing ${WHEEL##*/} as ${VER} on ${REPO}"
 if gh release view "${VER}" --repo "${REPO}" >/dev/null 2>&1; then
-  gh release upload "${VER}" "${WHEEL}" --repo "${REPO}" --clobber
+  gh release upload "${VER}" "${WHEEL}" "${NOTICES[@]}" --repo "${REPO}" --clobber
 else
-  gh release create "${VER}" "${WHEEL}" --repo "${REPO}" \
+  gh release create "${VER}" "${WHEEL}" "${NOTICES[@]}" --repo "${REPO}" \
     --title "${VER}" --notes "kv_local_indexer ${VER} (portable cp312 wheel)"
 fi
 echo "Done. Verify: gh release view ${VER} --repo ${REPO}"

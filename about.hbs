@@ -1,0 +1,23 @@
+# Third-party licenses
+
+The `kv_local_indexer` wheel statically links the Rust crates listed below.
+Regenerate this file after any `Cargo.lock` change:
+`cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md`
+
+{{#each overview}}
+- {{name}}: {{count}} crate(s)
+{{/each}}
+
+{{#each licenses}}
+## {{name}}
+
+Used by:
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{crate.repository}}){{/if}}
+{{/each}}
+
+```
+{{{text}}}
+```
+
+{{/each}}

@@ -1,4 +1,4 @@
-// Copyright (c) 2026, NVIDIA CORPORATION.
+// Copyright (c) 2026 DeepInfra, Inc.
 // SPDX-License-Identifier: Apache-2.0
 //
 //! PyO3 wrapper around Dynamo's `LocalKvIndexer`.
