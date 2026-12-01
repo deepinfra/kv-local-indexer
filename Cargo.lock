@@ -184,7 +184,7 @@ dependencies = [
 [[package]]
 name = "dynamo-kv-router"
 version = "1.3.0"
-source = "git+https://github.com/ai-dynamo/dynamo.git?rev=b2b7868090a22e02a0cf5733eea7d53e8e0f0829#b2b7868090a22e02a0cf5733eea7d53e8e0f0829"
+source = "git+https://github.com/deepinfra/dynamo.git?rev=e1169f7b5688c4a89d7ed2691f808cc0385770b0#e1169f7b5688c4a89d7ed2691f808cc0385770b0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -210,7 +210,7 @@ dependencies = [
 [[package]]
 name = "dynamo-tokens"
 version = "1.3.0"
-source = "git+https://github.com/ai-dynamo/dynamo.git?rev=b2b7868090a22e02a0cf5733eea7d53e8e0f0829#b2b7868090a22e02a0cf5733eea7d53e8e0f0829"
+source = "git+https://github.com/deepinfra/dynamo.git?rev=e1169f7b5688c4a89d7ed2691f808cc0385770b0#e1169f7b5688c4a89d7ed2691f808cc0385770b0"
 dependencies = [
  "bs58",
  "bytemuck",
@@ -484,13 +484,14 @@ dependencies = [
 
 [[package]]
 name = "kv-local-indexer"
-version = "0.1.0"
+version = "0.3.2"
 dependencies = [
  "dynamo-kv-router",
  "pyo3",
  "serde_json",
  "tokio",
  "tokio-util",
+ "xxhash-rust",
 ]
 
 [[package]]

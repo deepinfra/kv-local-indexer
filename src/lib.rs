@@ -1,4 +1,4 @@
-// Copyright (c) 2026, NVIDIA CORPORATION.
+// Copyright (c) 2026 DeepInfra, Inc.
 // SPDX-License-Identifier: Apache-2.0
 //
 //! PyO3 wrapper around Dynamo's `LocalKvIndexer`.
@@ -28,8 +28,8 @@ use tokio_util::sync::CancellationToken;
 
 use dynamo_kv_router::indexer::{KvIndexerMetrics, LocalKvIndexer};
 use dynamo_kv_router::protocols::{
-    ExternalSequenceBlockHash, KvCacheEvent, KvCacheEventData, KvCacheRemoveData, KvCacheStoreData,
-    RouterEvent,
+    BlockExtraInfo, BlockMmObjectInfo, ExternalSequenceBlockHash, KvCacheEvent, KvCacheEventData,
+    KvCacheRemoveData, KvCacheStoreData, RouterEvent, StorageTier,
 };
 use dynamo_kv_router::zmq_wire::create_stored_block_from_parts;
 
@@ -102,7 +102,18 @@ impl LocalIndexer {
     /// `block_hashes` / `parent_hash` are the signed-i64 external hashes the
     /// publisher already computes; `tokens_hash` is computed in Rust from the
     /// tokens (same hashing the standalone indexer uses on ingest).
-    #[pyo3(signature = (seq, token_ids, block_hashes, parent_hash=None, dp_rank=0, lora_name=None, is_eagle=None))]
+    ///
+    /// `medium` selects the storage tier (`LocalKvIndexer` keeps one index per
+    /// tier and retags them on dump): "GPU"/None = device, "CPU_PINNED" = host,
+    /// "DISK", "EXTERNAL". Unknown strings fall back to device.
+    ///
+    /// `block_extras` (one entry per block, aligned with `block_hashes`) lists
+    /// the u64 ids mixed into each block's `tokens_hash` after its tokens --
+    /// image ids and a cache_salt's id, exactly as the standalone indexer
+    /// derives them from vLLM's `extra_keys`. Without it, recovered blocks hash
+    /// token-only and miss chains the live path indexed with their extras.
+    #[pyo3(signature = (seq, token_ids, block_hashes, parent_hash=None, dp_rank=0, lora_name=None, is_eagle=None, medium=None, block_extras=None))]
+    #[allow(clippy::too_many_arguments)]
     fn apply_stored(
         &self,
         py: Python<'_>,
@@ -113,6 +124,8 @@ impl LocalIndexer {
         dp_rank: u32,
         lora_name: Option<String>,
         is_eagle: Option<bool>,
+        medium: Option<String>,
+        block_extras: Option<Vec<Option<Vec<u64>>>>,
     ) -> PyResult<()> {
         let inner = self.inner.clone();
         let rt = &self.rt;
@@ -131,7 +144,7 @@ impl LocalIndexer {
                     bh as u64,
                     block_tokens,
                     lora_name.as_deref(),
-                    None, // mm_extra_info: TODO multimodal support
+                    block_extra_info(block_extras.as_deref(), i),
                     is_eagle,
                 ));
             }
@@ -145,7 +158,8 @@ impl LocalIndexer {
                 }),
                 dp_rank,
             };
-            let router_event = RouterEvent::new(worker_id, event);
+            let tier = StorageTier::from_kv_medium_or_default(medium.as_deref());
+            let router_event = RouterEvent::with_storage_tier(worker_id, event, tier);
 
             rt.block_on(inner.apply_event_with_buffer(router_event))
                 .map_err(|e| PyRuntimeError::new_err(format!("apply_stored failed: {e}")))
@@ -153,13 +167,17 @@ impl LocalIndexer {
     }
 
     /// Feed a BlockRemoved event. `event_id` is set to `seq`.
-    #[pyo3(signature = (seq, block_hashes, dp_rank=0))]
+    ///
+    /// `medium` must match the tier the blocks were stored under, or a host-tier
+    /// eviction would be applied to the device index.
+    #[pyo3(signature = (seq, block_hashes, dp_rank=0, medium=None))]
     fn apply_removed(
         &self,
         py: Python<'_>,
         seq: u64,
         block_hashes: Vec<i64>,
         dp_rank: u32,
+        medium: Option<String>,
     ) -> PyResult<()> {
         let inner = self.inner.clone();
         let rt = &self.rt;
@@ -177,7 +195,8 @@ impl LocalIndexer {
                 }),
                 dp_rank,
             };
-            let router_event = RouterEvent::new(worker_id, event);
+            let tier = StorageTier::from_kv_medium_or_default(medium.as_deref());
+            let router_event = RouterEvent::with_storage_tier(worker_id, event, tier);
 
             rt.block_on(inner.apply_event_with_buffer(router_event))
                 .map_err(|e| PyRuntimeError::new_err(format!("apply_removed failed: {e}")))
@@ -234,8 +253,37 @@ impl LocalIndexer {
     }
 }
 
+/// Block `index`'s extra ids as the `BlockExtraInfo` the block hash mixes in;
+/// `None` when the block has none, so it hashes token-only like before.
+fn block_extra_info(block_extras: Option<&[Option<Vec<u64>>]>, index: usize) -> Option<BlockExtraInfo> {
+    let ids = block_extras?.get(index)?.as_ref()?;
+    if ids.is_empty() {
+        return None;
+    }
+    Some(BlockExtraInfo {
+        mm_objects: ids
+            .iter()
+            .map(|&mm_hash| BlockMmObjectInfo { mm_hash, offsets: vec![] })
+            .collect(),
+    })
+}
+
+/// The u64 a vLLM `cache_salt` adds to its sequence's first block, as the
+/// standalone indexer derives it: a 64-hex salt parses like an MM id (first 16
+/// hex digits), any other salt is its XXH3-64.
+#[pyfunction]
+fn cache_salt_extra_hash(salt: &str) -> u64 {
+    if salt.len() == 64 && salt.chars().all(|c| c.is_ascii_hexdigit()) {
+        if let Ok(id) = u64::from_str_radix(&salt[..16], 16) {
+            return id;
+        }
+    }
+    xxhash_rust::xxh3::xxh3_64(salt.as_bytes())
+}
+
 #[pymodule]
 fn kv_local_indexer(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<LocalIndexer>()?;
+    m.add_function(wrap_pyfunction!(cache_salt_extra_hash, m)?)?;
     Ok(())
 }

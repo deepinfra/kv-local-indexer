@@ -77,6 +77,12 @@ fetch step, nothing committed in the engine repo.
 
 - Source (`src/lib.rs`, `Cargo.toml`, build glue).
 - `Cargo.lock` — pins every transitive dep for reproducible builds.
+- `LICENSE` (Apache-2.0), `NOTICE` and `THIRD-PARTY-LICENSES.md` — shipped in
+  the wheel (`.dist-info/licenses/`) and attached to each release. The wheel
+  statically links Dynamo and every crate in `Cargo.lock`, so after a dependency
+  change regenerate the list with [cargo-about](https://github.com/EmbarkStudios/cargo-about):
+  `cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md`. If the
+  dynamo pin changes, update the commit and changed files in `NOTICE`.
 
 The wheel is **not** committed — it ships via GitHub Releases (see `dist/` is
 gitignored).

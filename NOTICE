@@ -1,0 +1,14 @@
+kv-local-indexer
+Copyright (c) 2026 DeepInfra, Inc.
+
+This product includes NVIDIA Dynamo (https://github.com/ai-dynamo/dynamo),
+Copyright (c) 2024-2026 NVIDIA CORPORATION & AFFILIATES, licensed under the
+Apache License, Version 2.0.
+
+The bundled dynamo-kv-router crate is built from a modified version of Dynamo:
+https://github.com/deepinfra/dynamo at commit
+e1169f7b5688c4a89d7ed2691f808cc0385770b0. DeepInfra changed these files:
+  lib/kv-router/src/indexer/local.rs
+  lib/kv-router/src/indexer/lower_tier.rs
+
+Licenses of all bundled third-party Rust crates are in THIRD-PARTY-LICENSES.md.
